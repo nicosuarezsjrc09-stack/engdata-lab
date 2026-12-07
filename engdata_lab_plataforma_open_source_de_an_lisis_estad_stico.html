@@ -1,0 +1,1538 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EngData Lab — Análisis Estadístico Open Source para Ingeniería</title>
+  <!-- Tailwind CSS para diseño responsivo y sistema de tokens -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tipografía Inter y JetBrains Mono para datos numéricos -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151e2e',
+              925: '#0c121e',
+              950: '#080c14',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Estilos base y scrollbar personalizada */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.6);
+    }
+
+    /* Estilos de impresión limpios para reportes técnicos */
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-full {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      canvas {
+        max-height: 280px !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 selection:bg-indigo-500 selection:text-white">
+
+  <!-- Contenedor de Notificaciones Toast (Reemplazo elegante de alert) -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none no-print"></div>
+
+  <!-- Modal para Importar Datos CSV / TSV -->
+  <div id="csv-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4 no-print">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-fade-in">
+      <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          </div>
+          <div>
+            <h3 class="font-semibold text-base">Importar Datos (CSV / Excel / TSV)</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Pega columnas separadas por coma, punto y coma o tabulación.</p>
+          </div>
+        </div>
+        <button onclick="closeCsvModal()" class="p-2 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg>
+        </button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+            <input type="checkbox" id="csv-has-header" checked class="rounded border-slate-300 dark:border-slate-700 text-indigo-600 focus:ring-indigo-500">
+            La primera fila contiene nombres de variables (encabezados)
+          </label>
+          <label class="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+            Subir archivo .CSV / .TXT
+            <input type="file" id="csv-file-input" accept=".csv,.txt,.tsv" class="hidden" onchange="handleFileUpload(event)">
+          </label>
+        </div>
+        <textarea id="csv-textarea" rows="8" placeholder="Ejemplo:&#10;Temperatura_C, Presion_kPa&#10;20.5, 101.3&#10;25.0, 103.1&#10;30.2, 105.4" class="w-full rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 p-3.5 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 transition"></textarea>
+      </div>
+      <div class="px-6 py-4 bg-slate-50 dark:bg-slate-925 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-3">
+        <button onclick="closeCsvModal()" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition">Cancelar</button>
+        <button onclick="parseAndLoadCsv()" class="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-500/20 transition">Procesar y Cargar Datos</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Barra de Navegación Superior -->
+  <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-925/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 no-print">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <!-- Marca y Badge Open Source -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-base tracking-tight">EngData <span class="text-indigo-600 dark:text-indigo-400">Lab</span></span>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+              v1.2 · MIT Open Source
+            </span>
+          </div>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden md:block">Motor Estadístico & Visualización Científica en Navegador</p>
+        </div>
+      </div>
+
+      <!-- Acciones Globales -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Selector Rápido de Datasets de Ingeniería -->
+        <div class="hidden lg:flex items-center gap-2 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5">
+          <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Dataset:</span>
+          <select id="preset-select" onchange="loadPresetDataset(this.value)" class="bg-transparent text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer">
+            <option value="tensile" class="dark:bg-slate-900">Ensayo de Tracción (Acero SAE 1045)</option>
+            <option value="spc" class="dark:bg-slate-900">Control Estadístico de Procesos (SPC)</option>
+            <option value="sensor" class="dark:bg-slate-900">Calibración Sensor Termopar (Regresión)</option>
+          </select>
+        </div>
+
+        <button onclick="exportReportCsv()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 transition" title="Exportar resumen estadístico en CSV">
+          <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          <span class="hidden sm:inline">Exportar CSV</span>
+        </button>
+
+        <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm shadow-indigo-500/20 transition" title="Imprimir o guardar reporte técnico en PDF">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
+          <span class="hidden sm:inline">Reporte PDF</span>
+        </button>
+
+        <!-- Toggle Tema Claro / Oscuro -->
+        <button onclick="toggleTheme()" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 transition" title="Alternar tema claro/oscuro">
+          <svg id="theme-icon-sun" class="w-4 h-4 hidden dark:block text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+          <svg id="theme-icon-moon" class="w-4 h-4 block dark:hidden text-slate-700" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Selector Móvil de Dataset -->
+  <div class="lg:hidden px-4 pt-4 no-print">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+      <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Ejemplo Ingeniería:</span>
+      <select id="preset-select-mobile" onchange="loadPresetDataset(this.value)" class="bg-transparent text-xs font-semibold text-indigo-600 dark:text-indigo-400 focus:outline-none">
+        <option value="tensile" class="dark:bg-slate-900">Ensayo Tracción (SAE 1045)</option>
+        <option value="spc" class="dark:bg-slate-900">Control Procesos (SPC)</option>
+        <option value="sensor" class="dark:bg-slate-900">Calibración Sensor (Regresión)</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- Layout Principal: Sidebar de Datos (Izquierda) + Espacio de Análisis (Derecha) -->
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+    <!-- PANEL IZQUIERDO: Editor Tabular de Datos (4 columnas en desktop) -->
+    <section class="lg:col-span-4 flex flex-col gap-4 no-print">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm flex flex-col h-[calc(100vh-7.5rem)] min-h-[540px]">
+        <!-- Cabecera del Panel de Datos -->
+        <div class="p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold tracking-tight flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                Matriz de Datos Experimentales
+              </h2>
+              <p id="dataset-subtitle" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Ensayo de Tracción — Acero SAE 1045</p>
+            </div>
+            <button onclick="openCsvModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/20 border border-indigo-500/20 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+              Importar CSV
+            </button>
+          </div>
+
+          <!-- Controles de Filas y Columnas -->
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <button onclick="addRow()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+              + Fila
+            </button>
+            <button onclick="addColumn()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition">
+              + Variable
+            </button>
+            <button onclick="clearTable()" class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 transition ml-auto">
+              Limpiar
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabla Editable con Scroll -->
+        <div class="flex-1 overflow-auto relative">
+          <table class="w-full text-left border-collapse">
+            <thead id="data-table-head" class="sticky top-0 z-10 bg-slate-100 dark:bg-slate-850 text-[11px] font-semibold text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-800">
+              <!-- Generado dinámicamente por JS -->
+            </thead>
+            <tbody id="data-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/60 font-mono text-xs">
+              <!-- Generado dinámicamente por JS -->
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pie de estado del Dataset -->
+        <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-925 border-t border-slate-200 dark:border-slate-800 rounded-b-2xl flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+          <span id="table-stats-badge">0 muestras · 0 variables</span>
+          <span>Edición en tiempo real</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL DERECHO: Motor Estadístico y Visualización (8 columnas en desktop) -->
+    <section class="lg:col-span-8 flex flex-col gap-6 print-full">
+
+      <!-- Barra de Configuración de Variables Activas -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 no-print">
+        <div class="flex flex-wrap items-center gap-4">
+          <div>
+            <label for="var-x-select" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Variable Principal (X)</label>
+            <select id="var-x-select" onchange="recalculateAll()" class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs font-semibold text-indigo-600 dark:text-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+            </select>
+          </div>
+          <div>
+            <label for="var-y-select" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Variable Respuesta (Y - Opcional)</label>
+            <select id="var-y-select" onchange="recalculateAll()" class="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+            </select>
+          </div>
+        </div>
+        <div class="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950 px-3.5 py-2 rounded-xl border border-slate-200/70 dark:border-slate-800/70">
+          <span class="font-semibold text-slate-700 dark:text-slate-200">Tip:</span> Selecciona X e Y para habilitar el modelo de regresión lineal y correlación de Pearson.
+        </div>
+      </div>
+
+      <!-- Encabezado visible solo al imprimir -->
+      <div class="hidden print:block border-b border-slate-300 pb-4 mb-2">
+        <h1 class="text-xl font-bold">Reporte Técnico de Análisis Estadístico — EngData Lab</h1>
+        <p id="print-dataset-title" class="text-sm text-slate-600 mt-1"></p>
+      </div>
+
+      <!-- Tarjetas KPI Principales (Tendencia Central y Dispersión de X) -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-2">
+            Estadísticos Descriptivos — <span id="active-var-x-label" class="text-indigo-600 dark:text-indigo-400">Variable X</span>
+          </h3>
+          <span id="sample-size-pill" class="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">n = 0</span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+          <!-- Media Aritmética -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400 mb-1">
+              <span class="text-xs font-medium">Media (x̄)</span>
+              <span class="text-[10px] font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">PROM</span>
+            </div>
+            <div id="kpi-mean" class="text-xl sm:text-2xl font-bold font-mono tracking-tight text-slate-900 dark:text-white">—</div>
+            <p id="kpi-se" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">EE: —</p>
+          </div>
+
+          <!-- Desviación Estándar Muestral -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400 mb-1">
+              <span class="text-xs font-medium">Desv. Estándar (s)</span>
+              <span class="text-[10px] font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">n-1</span>
+            </div>
+            <div id="kpi-std" class="text-xl sm:text-2xl font-bold font-mono tracking-tight text-indigo-600 dark:text-indigo-400">—</div>
+            <p id="kpi-cv" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">CV: —</p>
+          </div>
+
+          <!-- Mediana (Q2) -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400 mb-1">
+              <span class="text-xs font-medium">Mediana (Q2)</span>
+              <span class="text-[10px] font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">P50</span>
+            </div>
+            <div id="kpi-median" class="text-xl sm:text-2xl font-bold font-mono tracking-tight text-slate-900 dark:text-white">—</div>
+            <p id="kpi-iqr" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono">RIC (IQR): —</p>
+          </div>
+
+          <!-- Rango (Max - Min) -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+            <div class="flex items-center justify-between text-slate-400 mb-1">
+              <span class="text-xs font-medium">Rango Total</span>
+              <span class="text-[10px] font-mono bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">Δ</span>
+            </div>
+            <div id="kpi-range" class="text-xl sm:text-2xl font-bold font-mono tracking-tight text-emerald-600 dark:text-emerald-400">—</div>
+            <p id="kpi-minmax" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 font-mono truncate">[— , —]</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Visualizaciones Interactivas en Canvas HTML5 -->
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <!-- Gráfico 1: Histograma de Frecuencias + Curva Normal -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h4 class="text-sm font-bold">Distribución de Frecuencias y Curva Normal</h4>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Histograma de densidad con ajuste gaussiano (μ, σ)</p>
+            </div>
+            <button onclick="downloadCanvas('hist-canvas', 'histograma_engdata.png')" class="p-2 rounded-xl text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition no-print" title="Descargar gráfico como PNG">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            </button>
+          </div>
+          <div class="relative w-full h-64">
+            <canvas id="hist-canvas" class="w-full h-full rounded-xl"></canvas>
+            <div id="hist-tooltip" class="hidden pointer-events-none absolute z-20 bg-slate-900/95 text-white text-[11px] font-mono px-2.5 py-1.5 rounded-lg shadow-lg border border-slate-700"></div>
+          </div>
+        </div>
+
+        <!-- Gráfico 2: Diagrama de Caja y Bigotes (Boxplot) -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm flex flex-col">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h4 class="text-sm font-bold">Diagrama de Caja y Bigotes (Boxplot)</h4>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Cuartiles (Q1, Q2, Q3), límites de Tukey y detección de atípicos</p>
+            </div>
+            <button onclick="downloadCanvas('box-canvas', 'boxplot_engdata.png')" class="p-2 rounded-xl text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition no-print" title="Descargar gráfico como PNG">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+            </button>
+          </div>
+          <div class="relative w-full h-64">
+            <canvas id="box-canvas" class="w-full h-full rounded-xl"></canvas>
+            <div id="box-tooltip" class="hidden pointer-events-none absolute z-20 bg-slate-900/95 text-white text-[11px] font-mono px-2.5 py-1.5 rounded-lg shadow-lg border border-slate-700"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sección Bivariada: Dispersión + Regresión Lineal (Mínimos Cuadrados Ordinarios) -->
+      <div id="regression-section" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+          <div>
+            <div class="flex items-center gap-2">
+              <h4 class="text-sm font-bold">Análisis de Correlación y Regresión Lineal (MCO)</h4>
+              <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Y = mX + b</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Ajuste por mínimos cuadrados ordinarios entre la variable independiente X y respuesta Y</p>
+          </div>
+          <button onclick="downloadCanvas('scatter-canvas', 'regresion_engdata.png')" class="self-start sm:self-auto p-2 rounded-xl text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition no-print" title="Descargar gráfico como PNG">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-center">
+          <div class="xl:col-span-8 relative w-full h-72">
+            <canvas id="scatter-canvas" class="w-full h-full rounded-xl"></canvas>
+            <div id="scatter-tooltip" class="hidden pointer-events-none absolute z-20 bg-slate-900/95 text-white text-[11px] font-mono px-2.5 py-1.5 rounded-lg shadow-lg border border-slate-700"></div>
+          </div>
+
+          <!-- Parámetros del Modelo Lineal -->
+          <div class="xl:col-span-4 space-y-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+              <span class="text-[11px] font-medium text-slate-400 block mb-1">Ecuación de Ajuste</span>
+              <div id="reg-equation" class="font-mono text-sm font-bold text-indigo-600 dark:text-indigo-400 break-all">y = —x + —</div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                <span class="text-[11px] text-slate-400 block">Coef. Determinación (R²)</span>
+                <span id="reg-r2" class="font-mono text-base font-bold text-emerald-600 dark:text-emerald-400">—</span>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                <span class="text-[11px] text-slate-400 block">Correlación Pearson (r)</span>
+                <span id="reg-r" class="font-mono text-base font-bold">—</span>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                <span class="text-[11px] text-slate-400 block">Pendiente (m)</span>
+                <span id="reg-slope" class="font-mono text-sm font-semibold">—</span>
+              </div>
+              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
+                <span class="text-[11px] text-slate-400 block">Intercepto (b)</span>
+                <span id="reg-intercept" class="font-mono text-sm font-semibold">—</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabla Detallada de Métricas Estadísticas Completas -->
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-sm">
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <h4 class="text-sm font-bold">Ficha Técnica Estadística Completa</h4>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">Cálculo de precisión IEEE 754</span>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800/80 text-xs">
+          <div class="p-4 space-y-2.5">
+            <div class="flex justify-between"><span class="text-slate-500">Tamaño Muestra (n):</span><span id="stat-n" class="font-mono font-semibold">—</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Suma (Σx):</span><span id="stat-sum" class="font-mono font-semibold">—</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Moda:</span><span id="stat-mode" class="font-mono font-semibold">—</span></div>
+          </div>
+          <div class="p-4 space-y-2.5">
+            <div class="flex justify-between"><span class="text-slate-500">Varianza Muestral (s²):</span><span id="stat-var-s" class="font-mono font-semibold">—</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Varianza Poblac. (σ²):</span><span id="stat-var-p" class="font-mono font-semibold">—</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Desv. Poblac. (σ):</span><span id="stat-std-p" class="font-mono font-semibold">—</span></div>
+          </div>
+          <div class="p-4 space-y-2.5">
+            <div class="flex justify-between"><span class="text-slate-500">Cuartil 1 (Q1 - 25%):</span><span id="stat-q1" class="font-mono font-semibold">—</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Cuartil 3 (Q3 - 75%):</span><span id="stat-q3" class="font-mono font-semibold">—</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Asimetría (Skewness):</span><span id="stat-skew" class="font-mono font-semibold">—</span></div>
+          </div>
+          <div class="p-4 space-y-2.5">
+            <div class="flex justify-between"><span class="text-slate-500">Mínimo:</span><span id="stat-min" class="font-mono font-semibold">—</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Máximo:</span><span id="stat-max" class="font-mono font-semibold">—</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Valores Atípicos:</span><span id="stat-outliers" class="font-mono font-semibold text-amber-500">0</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pie de página Open Source -->
+      <footer class="text-center text-xs text-slate-500 dark:text-slate-400 py-2 flex flex-col sm:flex-row items-center justify-between gap-2 no-print">
+        <span><strong>EngData Lab</strong> — Software Libre bajo Licencia MIT para Educación en Ingeniería.</span>
+        <span class="font-mono text-[11px]">Zero-Dependency Engine · Procesamiento Local 100% Privado</span>
+      </footer>
+
+    </section>
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * ENGDATA LAB — MOTOR DE ANÁLISIS ESTADÍSTICO Y VISUALIZACIÓN CIENTÍFICA
+     * Proyecto Open Source (Licencia MIT) para Estudiantes de Ingeniería
+     * ============================================================================
+     */
+
+    // Datasets predefinidos realistas de ingeniería
+    const PRESET_DATASETS = {
+      tensile: {
+        title: "Ensayo de Tracción — Probetas de Acero SAE 1045",
+        headers: ["Resistencia_Fluenc_MPa", "Resistencia_Max_MPa", "Elongacion_Pct"],
+        rows: [
+          [532.4, 628.1, 16.2],
+          [528.9, 621.5, 16.8],
+          [541.2, 635.0, 15.4],
+          [535.0, 629.8, 16.0],
+          [519.8, 614.2, 17.5],
+          [544.6, 640.3, 15.1],
+          [531.1, 625.4, 16.4],
+          [538.7, 632.9, 15.8],
+          [526.5, 619.0, 17.0],
+          [534.2, 627.6, 16.1],
+          [549.0, 644.8, 14.8],
+          [529.4, 623.1, 16.6],
+          [536.8, 631.2, 15.9],
+          [512.0, 605.5, 18.2],
+          [533.9, 628.0, 16.3]
+        ]
+      },
+      spc: {
+        title: "Control Estadístico de Procesos (SPC) — Diámetro de Ejes CNC (mm)",
+        headers: ["Diametro_Eje_mm", "Rugosidad_Ra_um"],
+        rows: [
+          [25.002, 0.82],
+          [24.998, 0.79],
+          [25.005, 0.85],
+          [25.001, 0.80],
+          [24.995, 0.76],
+          [25.000, 0.81],
+          [25.008, 0.89],
+          [24.997, 0.78],
+          [25.003, 0.83],
+          [24.999, 0.80],
+          [25.001, 0.81],
+          [24.994, 0.75],
+          [25.006, 0.87],
+          [25.000, 0.79],
+          [25.015, 0.96],
+          [24.998, 0.80],
+          [25.002, 0.82],
+          [24.999, 0.79]
+        ]
+      },
+      sensor: {
+        title: "Calibración de Sensor Termopar Tipo K — Temperatura vs Voltaje",
+        headers: ["Temperatura_C", "Voltaje_mV"],
+        rows: [
+          [0.0, 0.02],
+          [25.0, 1.01],
+          [50.0, 2.04],
+          [75.0, 3.06],
+          [100.0, 4.10],
+          [125.0, 5.14],
+          [150.0, 6.15],
+          [175.0, 7.19],
+          [200.0, 8.21],
+          [225.0, 9.25],
+          [250.0, 10.28],
+          [275.0, 11.31],
+          [300.0, 12.35]
+        ]
+      }
+    };
+
+    // Estado global de la aplicación
+    let state = {
+      title: "",
+      headers: [],
+      rows: [],
+      selectedX: 0,
+      selectedY: 1,
+      statsX: null,
+      regression: null,
+      histBins: [],
+      boxMetrics: null,
+      scatterPoints: []
+    };
+
+    // Inicialización al cargar la página
+    window.addEventListener("DOMContentLoaded", () => {
+      loadPresetDataset("tensile");
+      window.addEventListener("resize", () => {
+        renderAllCharts();
+      });
+    });
+
+    /**
+     * Muestra una notificación Toast no intrusiva
+     */
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toast-container");
+      const toast = document.createElement("div");
+      const colors = {
+        success: "bg-emerald-600 text-white border-emerald-500",
+        error: "bg-rose-600 text-white border-rose-500",
+        info: "bg-slate-900 text-white border-slate-700 dark:bg-slate-800"
+      };
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-xs font-medium shadow-lg border transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      requestAnimationFrame(() => {
+        toast.classList.remove("translate-y-2", "opacity-0");
+      });
+
+      setTimeout(() => {
+        toast.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => toast.remove(), 300);
+      }, 3000);
+    }
+
+    /**
+     * Alterna entre modo oscuro y claro y redibuja los gráficos Canvas
+     */
+    function toggleTheme() {
+      const html = document.documentElement;
+      html.classList.toggle("dark");
+      renderAllCharts();
+    }
+
+    /**
+     * Carga uno de los datasets predefinidos de ingeniería
+     */
+    function loadPresetDataset(key) {
+      const preset = PRESET_DATASETS[key];
+      if (!preset) return;
+
+      document.getElementById("preset-select").value = key;
+      document.getElementById("preset-select-mobile").value = key;
+
+      state.title = preset.title;
+      state.headers = [...preset.headers];
+      state.rows = preset.rows.map(r => [...r]);
+      state.selectedX = 0;
+      state.selectedY = state.headers.length > 1 ? 1 : -1;
+
+      document.getElementById("dataset-subtitle").textContent = state.title;
+      document.getElementById("print-dataset-title").textContent = state.title;
+
+      renderTable();
+      updateVariableSelectors();
+      recalculateAll();
+      showToast(`Dataset cargado: ${preset.title.split("—")[0].trim()}`, "success");
+    }
+
+    /**
+     * Renderiza la tabla editable en el panel izquierdo
+     */
+    function renderTable() {
+      const thead = document.getElementById("data-table-head");
+      const tbody = document.getElementById("data-table-body");
+
+      // Encabezados editables
+      let headHtml = `<tr><th class="px-3 py-2.5 w-10 text-center text-slate-400">#</th>`;
+      state.headers.forEach((h, colIdx) => {
+        headHtml += `
+          <th class="px-2 py-2 min-w-[110px]">
+            <div class="flex items-center gap-1">
+              <input type="text" value="${escapeHtml(h)}"
+                onchange="updateHeader(${colIdx}, this.value)"
+                class="w-full bg-transparent font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:bg-white dark:focus:bg-slate-900 px-1.5 py-0.5 rounded border border-transparent focus:border-indigo-500"
+                title="Haz clic para renombrar variable" />
+              ${state.headers.length > 1 ? `
+                <button onclick="removeColumn(${colIdx})" class="text-slate-400 hover:text-rose-500 p-0.5 rounded" title="Eliminar columna">×</button>
+              ` : ""}
+            </div>
+          </th>`;
+      });
+      headHtml += `<th class="w-8"></th></tr>`;
+      thead.innerHTML = headHtml;
+
+      // Filas de datos
+      let bodyHtml = "";
+      state.rows.forEach((row, rowIdx) => {
+        bodyHtml += `<tr class="hover:bg-slate-50/80 dark:hover:bg-slate-850/60 transition-colors">
+          <td class="px-3 py-1.5 text-center text-[11px] text-slate-400 select-none">${rowIdx + 1}</td>`;
+        state.headers.forEach((_, colIdx) => {
+          const val = row[colIdx] !== undefined && row[colIdx] !== null ? row[colIdx] : "";
+          bodyHtml += `
+            <td class="px-2 py-1">
+              <input type="number" step="any" value="${val}"
+                oninput="updateCell(${rowIdx}, ${colIdx}, this.value)"
+                class="w-full bg-transparent text-slate-800 dark:text-slate-200 focus:outline-none focus:bg-white dark:focus:bg-slate-950 px-2 py-1 rounded-lg border border-transparent focus:border-indigo-500 transition" />
+            </td>`;
+        });
+        bodyHtml += `
+          <td class="pr-2 text-center">
+            <button onclick="removeRow(${rowIdx})" class="text-slate-400 hover:text-rose-500 text-sm px-1 rounded" title="Eliminar fila">×</button>
+          </td>
+        </tr>`;
+      });
+      tbody.innerHTML = bodyHtml;
+
+      document.getElementById("table-stats-badge").textContent = `${state.rows.length} muestras · ${state.headers.length} variables`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function updateHeader(colIdx, newName) {
+      const clean = newName.trim() || `Var_${colIdx + 1}`;
+      state.headers[colIdx] = clean;
+      updateVariableSelectors();
+      recalculateAll();
+    }
+
+    function updateCell(rowIdx, colIdx, rawValue) {
+      const num = rawValue === "" ? null : parseFloat(rawValue);
+      state.rows[rowIdx][colIdx] = isNaN(num) ? null : num;
+      recalculateAll();
+    }
+
+    function addRow() {
+      const emptyRow = new Array(state.headers.length).fill("");
+      state.rows.push(emptyRow);
+      renderTable();
+      recalculateAll();
+    }
+
+    function removeRow(rowIdx) {
+      if (state.rows.length <= 1) {
+        showToast("Debe existir al menos una fila en la tabla.", "error");
+        return;
+      }
+      state.rows.splice(rowIdx, 1);
+      renderTable();
+      recalculateAll();
+    }
+
+    function addColumn() {
+      const newName = `Variable_${state.headers.length + 1}`;
+      state.headers.push(newName);
+      state.rows.forEach(r => r.push(""));
+      renderTable();
+      updateVariableSelectors();
+      recalculateAll();
+    }
+
+    function removeColumn(colIdx) {
+      if (state.headers.length <= 1) return;
+      state.headers.splice(colIdx, 1);
+      state.rows.forEach(r => r.splice(colIdx, 1));
+      if (state.selectedX >= state.headers.length) state.selectedX = 0;
+      if (state.selectedY >= state.headers.length) state.selectedY = state.headers.length > 1 ? 1 : -1;
+      renderTable();
+      updateVariableSelectors();
+      recalculateAll();
+    }
+
+    function clearTable() {
+      state.title = "Dataset Personalizado";
+      document.getElementById("dataset-subtitle").textContent = state.title;
+      state.rows = [
+        new Array(state.headers.length).fill(""),
+        new Array(state.headers.length).fill(""),
+        new Array(state.headers.length).fill("")
+      ];
+      renderTable();
+      recalculateAll();
+      showToast("Tabla limpiada. Ingresa tus datos o importa un CSV.", "info");
+    }
+
+    /**
+     * Actualiza los selectores desplegables de Variable X y Variable Y
+     */
+    function updateVariableSelectors() {
+      const selX = document.getElementById("var-x-select");
+      const selY = document.getElementById("var-y-select");
+
+      selX.innerHTML = state.headers.map((h, i) => `<option value="${i}" class="dark:bg-slate-900">${escapeHtml(h)}</option>`).join("");
+      selY.innerHTML = `<option value="-1" class="dark:bg-slate-900">— Ninguna (Solo Univariado) —</option>` +
+        state.headers.map((h, i) => `<option value="${i}" class="dark:bg-slate-900">${escapeHtml(h)}</option>`).join("");
+
+      selX.value = state.selectedX;
+      selY.value = state.selectedY;
+    }
+
+    /**
+     * ============================================================================
+     * MOTOR MATEMÁTICO Y ESTADÍSTICO PURO (JS)
+     * ============================================================================
+     */
+    function computeUnivariateStats(values) {
+      const n = values.length;
+      if (n === 0) return null;
+
+      const sorted = [...values].sort((a, b) => a - b);
+      const sum = values.reduce((acc, v) => acc + v, 0);
+      const mean = sum / n;
+
+      // Cuartiles mediante interpolación lineal (Método R-7 / Excel PERCENTILE.INC)
+      const quantile = (q) => {
+        const pos = (n - 1) * q;
+        const base = Math.floor(pos);
+        const rest = pos - base;
+        if (sorted[base + 1] !== undefined) {
+          return sorted[base] + rest * (sorted[base + 1] - sorted[base]);
+        }
+        return sorted[base];
+      };
+
+      const q1 = quantile(0.25);
+      const median = quantile(0.50);
+      const q3 = quantile(0.75);
+      const iqr = q3 - q1;
+
+      // Varianza y Desviación Estándar (Muestral y Poblacional)
+      const sqDiffs = values.map(v => Math.pow(v - mean, 2));
+      const ss = sqDiffs.reduce((acc, v) => acc + v, 0);
+      const varPop = ss / n;
+      const stdPop = Math.sqrt(varPop);
+      const varSample = n > 1 ? ss / (n - 1) : 0;
+      const stdSample = Math.sqrt(varSample);
+      const sem = stdSample / Math.sqrt(n); // Error estándar de la media
+      const cv = mean !== 0 ? (stdSample / Math.abs(mean)) * 100 : 0;
+
+      // Moda (agrupando a 4 decimales para evitar ruido de punto flotante)
+      const freqMap = new Map();
+      let maxFreq = 0;
+      values.forEach(v => {
+        const key = Number(v.toFixed(4));
+        const count = (freqMap.get(key) || 0) + 1;
+        freqMap.set(key, count);
+        if (count > maxFreq) maxFreq = count;
+      });
+      let modeStr = "Amodal";
+      if (maxFreq > 1) {
+        const modes = [];
+        freqMap.forEach((count, val) => {
+          if (count === maxFreq) modes.push(val);
+        });
+        modeStr = modes.length <= 2 ? modes.join(", ") : `${modes[0]} (+${modes.length - 1})`;
+      }
+
+      // Asimetría (Skewness muestral ajustada de Fisher-Pearson)
+      let skewness = 0;
+      if (n >= 3 && stdSample > 0) {
+        const m3 = values.reduce((acc, v) => acc + Math.pow((v - mean) / stdSample, 3), 0);
+        skewness = (n / ((n - 1) * (n - 2))) * m3;
+      }
+
+      // Detección de valores atípicos (Outliers) usando criterio de Tukey (1.5 * IQR)
+      const lowerFence = q1 - 1.5 * iqr;
+      const upperFence = q3 + 1.5 * iqr;
+      const outliers = sorted.filter(v => v < lowerFence || v > upperFence);
+      const inliers = sorted.filter(v => v >= lowerFence && v <= upperFence);
+
+      return {
+        n,
+        sum,
+        mean,
+        median,
+        modeStr,
+        varSample,
+        stdSample,
+        varPop,
+        stdPop,
+        sem,
+        cv,
+        min: sorted[0],
+        max: sorted[n - 1],
+        range: sorted[n - 1] - sorted[0],
+        q1,
+        q3,
+        iqr,
+        skewness,
+        lowerFence,
+        upperFence,
+        whiskerLow: inliers.length > 0 ? inliers[0] : sorted[0],
+        whiskerHigh: inliers.length > 0 ? inliers[inliers.length - 1] : sorted[n - 1],
+        outliers,
+        sorted
+      };
+    }
+
+    /**
+     * Regresión Lineal Simple por Mínimos Cuadrados Ordinarios (OLS)
+     */
+    function computeLinearRegression(pairs) {
+      const n = pairs.length;
+      if (n < 2) return null;
+
+      let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0, sumY2 = 0;
+      pairs.forEach(([x, y]) => {
+        sumX += x;
+        sumY += y;
+        sumXY += x * y;
+        sumX2 += x * x;
+        sumY2 += y * y;
+      });
+
+      const denomX = n * sumX2 - sumX * sumX;
+      const denomY = n * sumY2 - sumY * sumY;
+      if (denomX === 0) return null;
+
+      const slope = (n * sumXY - sumX * sumY) / denomX;
+      const intercept = (sumY - slope * sumX) / n;
+
+      let r = 0;
+      if (denomY > 0) {
+        r = (n * sumXY - sumX * sumY) / Math.sqrt(denomX * denomY);
+      }
+      const r2 = r * r;
+
+      return { n, slope, intercept, r, r2, pairs };
+    }
+
+    /**
+     * Formatea números con precisión adaptativa para ingeniería
+     */
+    function fmt(num, decimals = 4) {
+      if (num === null || num === undefined || isNaN(num)) return "—";
+      if (Math.abs(num) >= 10000 || (Math.abs(num) > 0 && Math.abs(num) < 0.001)) {
+        return num.toExponential(3);
+      }
+      return Number(num.toFixed(decimals)).toString();
+    }
+
+    /**
+     * Recalcula todas las estadísticas y actualiza el DOM y los gráficos
+     */
+    function recalculateAll() {
+      state.selectedX = parseInt(document.getElementById("var-x-select").value, 10) || 0;
+      state.selectedY = parseInt(document.getElementById("var-y-select").value, 10);
+
+      const varXName = state.headers[state.selectedX] || "Variable X";
+      document.getElementById("active-var-x-label").textContent = varXName;
+
+      // Extraer valores numéricos válidos de X
+      const valuesX = [];
+      state.rows.forEach(row => {
+        const val = parseFloat(row[state.selectedX]);
+        if (!isNaN(val)) valuesX.push(val);
+      });
+
+      const stats = computeUnivariateStats(valuesX);
+      state.statsX = stats;
+
+      // Actualizar KPIs y Ficha Técnica
+      if (!stats) {
+        document.getElementById("sample-size-pill").textContent = "n = 0";
+        ["kpi-mean", "kpi-std", "kpi-median", "kpi-range", "stat-n", "stat-sum", "stat-mode",
+         "stat-var-s", "stat-var-p", "stat-std-p", "stat-q1", "stat-q3", "stat-skew", "stat-min", "stat-max"
+        ].forEach(id => document.getElementById(id).textContent = "—");
+        document.getElementById("kpi-se").textContent = "EE: —";
+        document.getElementById("kpi-cv").textContent = "CV: —";
+        document.getElementById("kpi-iqr").textContent = "RIC (IQR): —";
+        document.getElementById("kpi-minmax").textContent = "[— , —]";
+        document.getElementById("stat-outliers").textContent = "0";
+      } else {
+        document.getElementById("sample-size-pill").textContent = `n = ${stats.n}`;
+        document.getElementById("kpi-mean").textContent = fmt(stats.mean, 4);
+        document.getElementById("kpi-se").textContent = `EE: ±${fmt(stats.sem, 4)}`;
+
+        document.getElementById("kpi-std").textContent = fmt(stats.stdSample, 4);
+        document.getElementById("kpi-cv").textContent = `CV: ${fmt(stats.cv, 2)}%`;
+
+        document.getElementById("kpi-median").textContent = fmt(stats.median, 4);
+        document.getElementById("kpi-iqr").textContent = `RIC (IQR): ${fmt(stats.iqr, 4)}`;
+
+        document.getElementById("kpi-range").textContent = fmt(stats.range, 4);
+        document.getElementById("kpi-minmax").textContent = `[${fmt(stats.min, 3)} , ${fmt(stats.max, 3)}]`;
+
+        // Ficha completa
+        document.getElementById("stat-n").textContent = stats.n;
+        document.getElementById("stat-sum").textContent = fmt(stats.sum, 4);
+        document.getElementById("stat-mode").textContent = stats.modeStr;
+        document.getElementById("stat-var-s").textContent = fmt(stats.varSample, 4);
+        document.getElementById("stat-var-p").textContent = fmt(stats.varPop, 4);
+        document.getElementById("stat-std-p").textContent = fmt(stats.stdPop, 4);
+        document.getElementById("stat-q1").textContent = fmt(stats.q1, 4);
+        document.getElementById("stat-q3").textContent = fmt(stats.q3, 4);
+        document.getElementById("stat-skew").textContent = fmt(stats.skewness, 4);
+        document.getElementById("stat-min").textContent = fmt(stats.min, 4);
+        document.getElementById("stat-max").textContent = fmt(stats.max, 4);
+        document.getElementById("stat-outliers").textContent = stats.outliers.length;
+      }
+
+      // Análisis bivariado si Y está seleccionada
+      const regSection = document.getElementById("regression-section");
+      if (state.selectedY >= 0 && state.selectedY < state.headers.length) {
+        regSection.classList.remove("hidden");
+        const pairs = [];
+        state.rows.forEach(row => {
+          const vx = parseFloat(row[state.selectedX]);
+          const vy = parseFloat(row[state.selectedY]);
+          if (!isNaN(vx) && !isNaN(vy)) pairs.push([vx, vy]);
+        });
+        state.regression = computeLinearRegression(pairs);
+
+        if (state.regression) {
+          const { slope, intercept, r, r2 } = state.regression;
+          const sign = intercept >= 0 ? "+" : "-";
+          document.getElementById("reg-equation").textContent = `y = ${fmt(slope, 4)}x ${sign} ${fmt(Math.abs(intercept), 4)}`;
+          document.getElementById("reg-r2").textContent = fmt(r2, 4);
+          document.getElementById("reg-r").textContent = fmt(r, 4);
+          document.getElementById("reg-slope").textContent = fmt(slope, 5);
+          document.getElementById("reg-intercept").textContent = fmt(intercept, 5);
+        } else {
+          document.getElementById("reg-equation").textContent = "Datos insuficientes";
+          ["reg-r2", "reg-r", "reg-slope", "reg-intercept"].forEach(id => document.getElementById(id).textContent = "—");
+        }
+      } else {
+        regSection.classList.add("hidden");
+        state.regression = null;
+      }
+
+      renderAllCharts();
+    }
+
+    /**
+     * ============================================================================
+     * MOTOR DE GRÁFICOS CIENTÍFICOS EN HTML5 CANVAS (CON SOPORTE RETINA / DPI)
+     * ============================================================================
+     */
+    function getChartPalette() {
+      const isDark = document.documentElement.classList.contains("dark");
+      return {
+        isDark,
+        bg: isDark ? "#0c121e" : "#f8fafc",
+        grid: isDark ? "rgba(148, 163, 184, 0.12)" : "rgba(100, 116, 139, 0.15)",
+        axis: isDark ? "#64748b" : "#94a3b8",
+        text: isDark ? "#cbd5e1" : "#334155",
+        subtext: isDark ? "#94a3b8" : "#64748b",
+        primary: "#6366f1",     // Indigo 500
+        primaryFill: isDark ? "rgba(99, 102, 241, 0.35)" : "rgba(99, 102, 241, 0.25)",
+        secondary: "#10b981",   // Emerald 500
+        accent: "#f59e0b",      // Amber 500
+        danger: "#f43f5e"       // Rose 500
+      };
+    }
+
+    function setupHiDPICanvas(canvasId) {
+      const canvas = document.getElementById(canvasId);
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      return { canvas, ctx, width: rect.width, height: rect.height };
+    }
+
+    function renderAllCharts() {
+      drawHistogram();
+      drawBoxplot();
+      if (state.selectedY >= 0) {
+        drawScatterPlot();
+      }
+    }
+
+    /**
+     * 1. HISTOGRAMA + CURVA DE DISTRIBUCIÓN NORMAL
+     */
+    function drawHistogram() {
+      const { canvas, ctx, width, height } = setupHiDPICanvas("hist-canvas");
+      const pal = getChartPalette();
+
+      ctx.fillStyle = pal.bg;
+      ctx.fillRect(0, 0, width, height);
+
+      const stats = state.statsX;
+      if (!stats || stats.n < 2) {
+        ctx.fillStyle = pal.subtext;
+        ctx.font = "12px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Ingresa al menos 2 valores numéricos para generar el histograma", width / 2, height / 2);
+        state.histBins = [];
+        return;
+      }
+
+      const pad = { top: 24, right: 24, bottom: 38, left: 44 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      // Regla de Sturges para número óptimo de clases (bins)
+      const binCount = Math.max(4, Math.min(14, Math.ceil(1 + 3.322 * Math.log10(stats.n))));
+      const minVal = stats.min;
+      const maxVal = stats.max === stats.min ? stats.min + 1 : stats.max;
+      const binWidth = (maxVal - minVal) / binCount;
+
+      const bins = Array.from({ length: binCount }, (_, i) => ({
+        x0: minVal + i * binWidth,
+        x1: minVal + (i + 1) * binWidth,
+        count: 0,
+        rect: null
+      }));
+
+      stats.sorted.forEach(v => {
+        let idx = Math.floor((v - minVal) / binWidth);
+        if (idx >= binCount) idx = binCount - 1;
+        if (idx < 0) idx = 0;
+        bins[idx].count++;
+      });
+
+      const maxCount = Math.max(...bins.map(b => b.count), 1);
+
+      // Líneas guía horizontales
+      ctx.strokeStyle = pal.grid;
+      ctx.lineWidth = 1;
+      ctx.font = "10px 'JetBrains Mono', monospace";
+      ctx.fillStyle = pal.subtext;
+      ctx.textAlign = "right";
+
+      const gridSteps = 4;
+      for (let i = 0; i <= gridSteps; i++) {
+        const y = pad.top + plotH - (i / gridSteps) * plotH;
+        const val = Math.round((i / gridSteps) * maxCount);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(pad.left + plotW, y);
+        ctx.stroke();
+        ctx.fillText(val, pad.left - 8, y + 3);
+      }
+
+      // Dibujar barras del histograma
+      bins.forEach((bin, i) => {
+        const barH = (bin.count / maxCount) * plotH;
+        const x = pad.left + (i / binCount) * plotW;
+        const w = (plotW / binCount) - 2;
+        const y = pad.top + plotH - barH;
+
+        bin.rect = { x, y, w, h: barH };
+
+        ctx.fillStyle = pal.primaryFill;
+        ctx.strokeStyle = pal.primary;
+        ctx.lineWidth = 1.5;
+
+        ctx.beginPath();
+        ctx.roundRect(x + 1, y, Math.max(w, 2), barH, [4, 4, 0, 0]);
+        ctx.fill();
+        ctx.stroke();
+
+        // Etiquetas eje X (inicio y fin)
+        if (i === 0 || i === binCount - 1 || i === Math.floor(binCount / 2)) {
+          ctx.fillStyle = pal.subtext;
+          ctx.textAlign = "center";
+          ctx.fillText(fmt(bin.x0, 2), x + w / 2, height - 14);
+        }
+      });
+
+      // Superponer curva de densidad normal escalada a frecuencias
+      if (stats.stdSample > 0) {
+        ctx.strokeStyle = pal.secondary;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+
+        const steps = 80;
+        for (let i = 0; i <= steps; i++) {
+          const xVal = minVal + (i / steps) * (maxVal - minVal);
+          const z = (xVal - stats.mean) / stats.stdSample;
+          const pdf = (1 / (stats.stdSample * Math.sqrt(2 * Math.PI))) * Math.exp(-0.5 * z * z);
+          const expectedFreq = pdf * stats.n * binWidth;
+          const px = pad.left + (i / steps) * plotW;
+          const py = pad.top + plotH - Math.min(plotH, (expectedFreq / maxCount) * plotH);
+
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+
+      // Línea vertical de la Media
+      const meanX = pad.left + ((stats.mean - minVal) / (maxVal - minVal)) * plotW;
+      if (meanX >= pad.left && meanX <= pad.left + plotW) {
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = pal.accent;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(meanX, pad.top);
+        ctx.lineTo(meanX, pad.top + plotH);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      state.histBins = bins;
+    }
+
+    /**
+     * 2. DIAGRAMA DE CAJA Y BIGOTES (BOXPLOT)
+     */
+    function drawBoxplot() {
+      const { canvas, ctx, width, height } = setupHiDPICanvas("box-canvas");
+      const pal = getChartPalette();
+
+      ctx.fillStyle = pal.bg;
+      ctx.fillRect(0, 0, width, height);
+
+      const stats = state.statsX;
+      if (!stats || stats.n < 2) {
+        ctx.fillStyle = pal.subtext;
+        ctx.font = "12px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Datos insuficientes para diagrama de caja", width / 2, height / 2);
+        return;
+      }
+
+      const pad = { top: 30, right: 32, bottom: 42, left: 32 };
+      const plotW = width - pad.left - pad.right;
+      const centerY = height / 2 - 4;
+      const boxH = 54;
+
+      const span = stats.max === stats.min ? 1 : (stats.max - stats.min);
+      const minScale = stats.min - span * 0.08;
+      const maxScale = stats.max + span * 0.08;
+      const toX = (val) => pad.left + ((val - minScale) / (maxScale - minScale)) * plotW;
+
+      // Eje graduado inferior
+      ctx.strokeStyle = pal.grid;
+      ctx.fillStyle = pal.subtext;
+      ctx.font = "10px 'JetBrains Mono', monospace";
+      ctx.textAlign = "center";
+
+      const ticks = 5;
+      for (let i = 0; i <= ticks; i++) {
+        const val = minScale + (i / ticks) * (maxScale - minScale);
+        const x = toX(val);
+        ctx.beginPath();
+        ctx.moveTo(x, pad.top);
+        ctx.lineTo(x, height - pad.bottom);
+        ctx.stroke();
+        ctx.fillText(fmt(val, 2), x, height - 18);
+      }
+
+      const xWLow = toX(stats.whiskerLow);
+      const xWHigh = toX(stats.whiskerHigh);
+      const xQ1 = toX(stats.q1);
+      const xMed = toX(stats.median);
+      const xQ3 = toX(stats.q3);
+      const xMean = toX(stats.mean);
+
+      // Bigotes (Whiskers)
+      ctx.strokeStyle = pal.text;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      // Bigote izquierdo
+      ctx.moveTo(xWLow, centerY);
+      ctx.lineTo(xQ1, centerY);
+      ctx.moveTo(xWLow, centerY - 14);
+      ctx.lineTo(xWLow, centerY + 14);
+      // Bigote derecho
+      ctx.moveTo(xQ3, centerY);
+      ctx.lineTo(xWHigh, centerY);
+      ctx.moveTo(xWHigh, centerY - 14);
+      ctx.lineTo(xWHigh, centerY + 14);
+      ctx.stroke();
+
+      // Caja Intercuartílica (Q1 a Q3)
+      ctx.fillStyle = pal.primaryFill;
+      ctx.strokeStyle = pal.primary;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(xQ1, centerY - boxH / 2, Math.max(xQ3 - xQ1, 2), boxH, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Línea de la Mediana (Q2)
+      ctx.strokeStyle = pal.secondary;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(xMed, centerY - boxH / 2);
+      ctx.lineTo(xMed, centerY + boxH / 2);
+      ctx.stroke();
+
+      // Rombo indicador de la Media (x̄)
+      ctx.fillStyle = pal.accent;
+      ctx.beginPath();
+      ctx.moveTo(xMean, centerY - 6);
+      ctx.lineTo(xMean + 6, centerY);
+      ctx.lineTo(xMean, centerY + 6);
+      ctx.lineTo(xMean - 6, centerY);
+      ctx.closePath();
+      ctx.fill();
+
+      // Puntos atípicos (Outliers)
+      stats.outliers.forEach(out => {
+        const ox = toX(out);
+        ctx.fillStyle = pal.danger;
+        ctx.beginPath();
+        ctx.arc(ox, centerY, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Leyenda superior compacta
+      ctx.font = "10px Inter, sans-serif";
+      ctx.fillStyle = pal.subtext;
+      ctx.textAlign = "left";
+      ctx.fillText(`Q1: ${fmt(stats.q1, 2)}   |   Mediana: ${fmt(stats.median, 2)}   |   Q3: ${fmt(stats.q3, 2)}`, pad.left, 18);
+    }
+
+    /**
+     * 3. DIAGRAMA DE DISPERSIÓN + RECTA DE REGRESIÓN LINEAL
+     */
+    function drawScatterPlot() {
+      const { canvas, ctx, width, height } = setupHiDPICanvas("scatter-canvas");
+      const pal = getChartPalette();
+
+      ctx.fillStyle = pal.bg;
+      ctx.fillRect(0, 0, width, height);
+
+      const reg = state.regression;
+      if (!reg || reg.pairs.length < 2) {
+        ctx.fillStyle = pal.subtext;
+        ctx.font = "12px Inter, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("Selecciona una Variable Y válida con al menos 2 pares de datos", width / 2, height / 2);
+        state.scatterPoints = [];
+        return;
+      }
+
+      const pad = { top: 24, right: 28, bottom: 42, left: 52 };
+      const plotW = width - pad.left - pad.right;
+      const plotH = height - pad.top - pad.bottom;
+
+      const xs = reg.pairs.map(p => p[0]);
+      const ys = reg.pairs.map(p => p[1]);
+
+      let minX = Math.min(...xs), maxX = Math.max(...xs);
+      let minY = Math.min(...ys), maxY = Math.max(...ys);
+      const spanX = maxX === minX ? 1 : (maxX - minX);
+      const spanY = maxY === minY ? 1 : (maxY - minY);
+
+      minX -= spanX * 0.08;
+      maxX += spanX * 0.08;
+      minY -= spanY * 0.10;
+      maxY += spanY * 0.10;
+
+      const toX = (v) => pad.left + ((v - minX) / (maxX - minX)) * plotW;
+      const toY = (v) => pad.top + plotH - ((v - minY) / (maxY - minY)) * plotH;
+
+      // Cuadrícula XY
+      ctx.strokeStyle = pal.grid;
+      ctx.lineWidth = 1;
+      ctx.fillStyle = pal.subtext;
+      ctx.font = "10px 'JetBrains Mono', monospace";
+
+      for (let i = 0; i <= 4; i++) {
+        // Horizontal
+        const yVal = minY + (i / 4) * (maxY - minY);
+        const py = toY(yVal);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(pad.left + plotW, py);
+        ctx.stroke();
+        ctx.textAlign = "right";
+        ctx.fillText(fmt(yVal, 2), pad.left - 8, py + 3);
+
+        // Vertical
+        const xVal = minX + (i / 4) * (maxX - minX);
+        const px = toX(xVal);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, pad.top + plotH);
+        ctx.stroke();
+        ctx.textAlign = "center";
+        ctx.fillText(fmt(xVal, 2), px, height - 16);
+      }
+
+      // Recta de Regresión Lineal (y = mx + b)
+      const yStart = reg.slope * minX + reg.intercept;
+      const yEnd = reg.slope * maxX + reg.intercept;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      ctx.strokeStyle = pal.secondary;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(toX(minX), toY(yStart));
+      ctx.lineTo(toX(maxX), toY(yEnd));
+      ctx.stroke();
+      ctx.restore();
+
+      // Puntos experimentales
+      const plotted = [];
+      reg.pairs.forEach(([vx, vy], idx) => {
+        const px = toX(vx);
+        const py = toY(vy);
+        plotted.push({ x: px, y: py, vx, vy, idx });
+
+        ctx.fillStyle = pal.primary;
+        ctx.strokeStyle = pal.isDark ? "#ffffff" : "#0f172a";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      state.scatterPoints = plotted;
+    }
+
+    /**
+     * Tooltips interactivos al pasar el mouse sobre los gráficos
+     */
+    document.getElementById("hist-canvas").addEventListener("mousemove", (e) => {
+      const rect = e.target.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const tooltip = document.getElementById("hist-tooltip");
+
+      const hit = state.histBins.find(b => b.rect && mx >= b.rect.x && mx <= b.rect.x + b.rect.w && my >= b.rect.y && my <= b.rect.y + b.rect.h);
+      if (hit) {
+        tooltip.classList.remove("hidden");
+        tooltip.style.left = `${Math.min(mx + 12, rect.width - 150)}px`;
+        tooltip.style.top = `${Math.max(my - 36, 8)}px`;
+        tooltip.innerHTML = `Intervalo: [${fmt(hit.x0, 2)}, ${fmt(hit.x1, 2)})<br>Frecuencia: <b>${hit.count}</b>`;
+      } else {
+        tooltip.classList.add("hidden");
+      }
+    });
+    document.getElementById("hist-canvas").addEventListener("mouseleave", () => {
+      document.getElementById("hist-tooltip").classList.add("hidden");
+    });
+
+    document.getElementById("scatter-canvas").addEventListener("mousemove", (e) => {
+      const rect = e.target.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const tooltip = document.getElementById("scatter-tooltip");
+
+      const hit = state.scatterPoints.find(p => Math.hypot(p.x - mx, p.y - my) <= 9);
+      if (hit) {
+        tooltip.classList.remove("hidden");
+        tooltip.style.left = `${Math.min(mx + 12, rect.width - 150)}px`;
+        tooltip.style.top = `${Math.max(my - 40, 8)}px`;
+        tooltip.innerHTML = `Muestra #${hit.idx + 1}<br>X: <b>${fmt(hit.vx, 4)}</b> | Y: <b>${fmt(hit.vy, 4)}</b>`;
+      } else {
+        tooltip.classList.add("hidden");
+      }
+    });
+    document.getElementById("scatter-canvas").addEventListener("mouseleave", () => {
+      document.getElementById("scatter-tooltip").classList.add("hidden");
+    });
+
+    /**
+     * ============================================================================
+     * IMPORTACIÓN Y EXPORTACIÓN DE DATOS (CSV Y PNG)
+     * ============================================================================
+     */
+    function openCsvModal() {
+      document.getElementById("csv-modal").classList.remove("hidden");
+      document.getElementById("csv-modal").classList.add("flex");
+    }
+
+    function closeCsvModal() {
+      document.getElementById("csv-modal").classList.add("hidden");
+      document.getElementById("csv-modal").classList.remove("flex");
+    }
+
+    function handleFileUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById("csv-textarea").value = e.target.result;
+      };
+      reader.readAsText(file);
+    }
+
+    function parseAndLoadCsv() {
+      const raw = document.getElementById("csv-textarea").value.trim();
+      if (!raw) {
+        showToast("El área de texto está vacía.", "error");
+        return;
+      }
+
+      const hasHeader = document.getElementById("csv-has-header").checked;
+      const lines = raw.split(/\r?\n/).filter(l => l.trim().length > 0);
+      // Detectar delimitador automáticamente (tabulación, punto y coma, o coma)
+      const firstLine = lines[0];
+      const delimiter = firstLine.includes("\t") ? "\t" : (firstLine.includes(";") ? ";" : ",");
+
+      const parsed = lines.map(line => line.split(delimiter).map(cell => cell.trim()));
+      const colCount = Math.max(...parsed.map(r => r.length));
+
+      let headers = [];
+      let startIdx = 0;
+
+      if (hasHeader) {
+        headers = Array.from({ length: colCount }, (_, i) => parsed[0][i] || `Variable_${i + 1}`);
+        startIdx = 1;
+      } else {
+        headers = Array.from({ length: colCount }, (_, i) => `Variable_${i + 1}`);
+      }
+
+      const rows = [];
+      for (let i = startIdx; i < parsed.length; i++) {
+        const row = Array.from({ length: colCount }, (_, c) => {
+          const val = parseFloat((parsed[i][c] || "").replace(",", "."));
+          return isNaN(val) ? "" : val;
+        });
+        rows.push(row);
+      }
+
+      if (rows.length === 0) {
+        showToast("No se encontraron filas numéricas válidas.", "error");
+        return;
+      }
+
+      state.title = "Dataset Importado desde CSV";
+      state.headers = headers;
+      state.rows = rows;
+      state.selectedX = 0;
+      state.selectedY = headers.length > 1 ? 1 : -1;
+
+      document.getElementById("dataset-subtitle").textContent = state.title;
+      document.getElementById("print-dataset-title").textContent = state.title;
+
+      renderTable();
+      updateVariableSelectors();
+      recalculateAll();
+      closeCsvModal();
+      showToast(`Se importaron ${rows.length} muestras correctamente.`, "success");
+    }
+
+    function downloadCanvas(canvasId, filename) {
+      const canvas = document.getElementById(canvasId);
+      const link = document.createElement("a");
+      link.download = filename;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+      showToast(`Gráfico guardado: ${filename}`, "success");
+    }
+
+    function exportReportCsv() {
+      const s = state.statsX;
+      if (!s) {
+        showToast("No hay datos calculados para exportar.", "error");
+        return;
+      }
+
+      const varName = state.headers[state.selectedX] || "Variable_X";
+      const lines = [
+        ["Reporte Estadistico - EngData Lab"],
+        ["Dataset", `"${state.title}"`],
+        ["Variable Analizada", `"${varName}"`],
+        [],
+        ["Metrica", "Valor"],
+        ["Tamano de Muestra (n)", s.n],
+        ["Media Aritmetica", s.mean],
+        ["Error Estandar de la Media", s.sem],
+        ["Mediana (Q2)", s.median],
+        ["Moda", `"${s.modeStr}"`],
+        ["Desviacion Estandar Muestral (s)", s.stdSample],
+        ["Varianza Muestral (s^2)", s.varSample],
+        ["Desviacion Estandar Poblacional (sigma)", s.stdPop],
+        ["Coeficiente de Variacion (%)", s.cv],
+        ["Minimo", s.min],
+        ["Cuartil 1 (Q1)", s.q1],
+        ["Cuartil 3 (Q3)", s.q3],
+        ["Rango Intercuartilico (IQR)", s.iqr],
+        ["Maximo", s.max],
+        ["Rango Total", s.range],
+        ["Asimetria (Skewness)", s.skewness],
+        ["Cantidad de Outliers", s.outliers.length]
+      ];
+
+      if (state.regression) {
+        lines.push([]);
+        lines.push(["Modelo de Regresion Lineal", `"${state.headers[state.selectedY]} vs ${varName}"`]);
+        lines.push(["Pendiente (m)", state.regression.slope]);
+        lines.push(["Intercepto (b)", state.regression.intercept]);
+        lines.push(["Coeficiente de Determinacion (R^2)", state.regression.r2]);
+        lines.push(["Correlacion de Pearson (r)", state.regression.r]);
+      }
+
+      const csvContent = "data:text/csv;charset=utf-8," + lines.map(e => e.join(",")).join("\n");
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `reporte_estadistico_${varName.toLowerCase()}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast("Reporte estadístico CSV exportado.", "success");
+    }
+  </script>
+</body>
+</html>
